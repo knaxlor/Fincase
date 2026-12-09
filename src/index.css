@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Poppins", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #0a0e17;
+    color: #f1f5f9;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1f2937;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #374151;
+}
+
+@keyframes floatDelta {
+  0% {
+    opacity: 0;
+    transform: translateY(5px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bottomSheetUp {
+  from {
+    opacity: 0.4;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulseBorder {
+  0%,
+  100% {
+    border-color: rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    border-color: rgba(239, 68, 68, 0.9);
+  }
+}
+
+.animate-float-delta {
+  animation: floatDelta 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-slide-up {
+  animation: slideUpFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-bottom-sheet {
+  animation: bottomSheetUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s ease-out forwards;
+}
+
+.animate-danger-pulse {
+  animation: pulseBorder 1.8s ease-in-out infinite;
+}
+
+/* ============================================================================
+   DAYLIGHT LIGHT MODE (Financial Broadsheet) SEMANTIC CONTRAST OVERRIDES
+   ============================================================================ */
+[data-appearance="light"] {
+  color: #0f172a;
+}
+
+[data-appearance="light"] .text-white:not(.btn-ink-white):not(.btn-ink-white *):not([data-keep-light="true"]) {
+  color: #0f172a;
+}
+
+[data-appearance="light"] .text-slate-100:not(.btn-ink-white):not(.btn-ink-white *) {
+  color: #0f172a;
+}
+
+[data-appearance="light"] .text-slate-200:not(.btn-ink-white):not(.btn-ink-white *) {
+  color: #1e293b;
+}
+
+[data-appearance="light"] .text-slate-300:not(.btn-ink-white):not(.btn-ink-white *) {
+  color: #334155;
+}
+
+[data-appearance="light"] .text-slate-400 {
+  color: #475569;
+}
+
+[data-appearance="light"] .text-slate-500 {
+  color: #64748b;
+}
+
+[data-appearance="light"] .bg-black\/35,
+[data-appearance="light"] .bg-black\/30,
+[data-appearance="light"] .bg-black\/25,
+[data-appearance="light"] .bg-black\/40 {
+  background-color: rgba(15, 23, 42, 0.06);
+}
+
+[data-appearance="light"] .bg-white\/5,
+[data-appearance="light"] .bg-white\/\[0\.03\],
+[data-appearance="light"] .bg-white\/\[0\.04\],
+[data-appearance="light"] .bg-white\/\[0\.05\],
+[data-appearance="light"] .bg-white\/8,
+[data-appearance="light"] .bg-white\/10 {
+  background-color: rgba(15, 23, 42, 0.055);
+}
+
+[data-appearance="light"] .border-white\/10,
+[data-appearance="light"] .border-white\/15,
+[data-appearance="light"] .border-white\/\[0\.06\] {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+[data-appearance="light"] .text-amber-300,
+[data-appearance="light"] .text-amber-400 {
+  color: #b45309;
+}
+
+[data-appearance="light"] .text-emerald-300,
+[data-appearance="light"] .text-emerald-400 {
+  color: #047857;
+}
+
+[data-appearance="light"] .text-red-300,
+[data-appearance="light"] .text-red-400 {
+  color: #b91c1c;
+}
+
+[data-appearance="light"] .text-sky-200,
+[data-appearance="light"] .text-sky-300 {
+  color: #0369a1;
+}
+
+[data-appearance="light"] .placeholder\:text-slate-500::placeholder {
+  color: #94a3b8;
+}
+
+[data-appearance="light"] ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+[data-appearance="colorful"] ::-webkit-scrollbar-thumb {
+  background: #4338ca;
+}
