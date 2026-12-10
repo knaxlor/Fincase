@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -30,6 +30,7 @@ import {
   formatTriggerConditionLabel,
   pickMetricLabel,
   pickText,
+  shuffleChoicesForEvent,
 } from '../utils/gameLogic';
 import { BilingualBlock } from './BilingualBlock';
 import { SceneIllustration } from './SceneIllustrations';
@@ -60,7 +61,9 @@ interface ActiveSimulationProps {
   selectedChoice: DecisionChoice | null;
   selectedStance: QuarterlyStance | null;
   appliedDelta: MetricDelta | null;
+  diminishedKeys?: MetricKey[];
   stanceBonusApplied: Partial<MetricDelta> | null;
+  runSeed: number;
   language: LanguageMode;
   dualSecondary: SecondaryLanguage;
   learnedTerms: Set<string>;
@@ -120,7 +123,9 @@ export const ActiveSimulation: React.FC<ActiveSimulationProps> = ({
   selectedChoice,
   selectedStance,
   appliedDelta,
+  diminishedKeys = [],
   stanceBonusApplied,
+  runSeed,
   language,
   dualSecondary,
   learnedTerms,
@@ -328,13 +333,17 @@ export const ActiveSimulation: React.FC<ActiveSimulationProps> = ({
       ? scenario.characters[activeSpeakerId] ?? null
       : null;
   const activeChartData = isShockPhase ? poolEvent.chartData : coreEvent.chartData;
+  const activeEventId = isShockPhase ? poolEvent.id : coreEvent.id;
   const rawChoices = isShockPhase ? poolEvent.choices : coreEvent.choices;
 
-  const visibleChoices = rawChoices.filter((c) => {
-    if (c.requiredFlag && !flagSet.has(c.requiredFlag)) return false;
-    if (c.forbiddenFlag && flagSet.has(c.forbiddenFlag)) return false;
-    return true;
-  });
+  const visibleChoices = useMemo(() => {
+    const filtered = rawChoices.filter((c) => {
+      if (c.requiredFlag && !flagSet.has(c.requiredFlag)) return false;
+      if (c.forbiddenFlag && flagSet.has(c.forbiddenFlag)) return false;
+      return true;
+    });
+    return shuffleChoicesForEvent(filtered, activeEventId, runSeed);
+  }, [rawChoices, activeEventId, runSeed, storyFlags]);
 
   const displayDelta = appliedDelta ?? selectedChoice?.effects ?? null;
 
@@ -382,13 +391,18 @@ export const ActiveSimulation: React.FC<ActiveSimulationProps> = ({
         <section className="space-y-2.5">
           {triggeredConsequences.map((consequence) => {
             const isPositive = consequence.tone === 'positive';
+            const isLight = theme.appearance === 'light';
             return (
               <div
                 key={consequence.id}
                 className={`rounded-2xl border p-4 space-y-2.5 ${
                   isPositive
-                    ? 'border-[#10B981]/45 bg-[#0D211B]/90'
-                    : 'border-[#EF4444]/45 bg-[#241116]/90'
+                    ? isLight
+                      ? 'border-emerald-300 bg-emerald-50/90'
+                      : 'border-[#10B981]/45 bg-[#0D211B]/90'
+                    : isLight
+                      ? 'border-amber-300 bg-amber-50/90'
+                      : 'border-[#EF4444]/45 bg-[#241116]/90'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -666,9 +680,20 @@ export const ActiveSimulation: React.FC<ActiveSimulationProps> = ({
                     : 'Impact Analysis'}
               </span>
             </div>
-            <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white">
-              {selectedChoice.label}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {diminishedKeys.length > 0 && (
+                <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                  {language === 'tr'
+                    ? 'Azalan Verim (>80)'
+                    : language === 'az'
+                      ? 'Azalan Gəlir (>80)'
+                      : 'Diminishing (>80)'}
+                </span>
+              )}
+              <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white">
+                {selectedChoice.label}
+              </span>
+            </div>
           </div>
 
           {displayDelta && (

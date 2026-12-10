@@ -24,8 +24,10 @@ import {
   applyFlagUpdates,
   applyMacroDelta,
   applyMetricDelta,
+  applyMetricDeltaWithDiminishing,
   calculateExecutiveScore,
   combineMetricDeltas,
+  computeQuarterlyMacroDrag,
   computeSmeSecondaryStatus,
   detectFailState,
   determineExecutiveArchetype,
@@ -135,6 +137,9 @@ export default function App() {
   const [activeScenario, setActiveScenario] = useState<Scenario | null>(null);
   const [pendingStartScenario, setPendingStartScenario] =
     useState<Scenario | null>(null);
+  const [runSeed, setRunSeed] = useState<number>(
+    () => Math.floor(Math.random() * 1_000_000_000) + 1
+  );
   const [quarterIndex, setQuarterIndex] = useState(0);
   const [phase, setPhase] = useState<QuarterPhase>('core');
   const [metrics, setMetrics] = useState<MetricsState>({
@@ -162,6 +167,7 @@ export default function App() {
     null
   );
   const [appliedDelta, setAppliedDelta] = useState<MetricDelta | null>(null);
+  const [diminishedKeys, setDiminishedKeys] = useState<MetricKey[]>([]);
   const [stanceBonusApplied, setStanceBonusApplied] =
     useState<Partial<MetricDelta> | null>(null);
   const [history, setHistory] = useState<DecisionHistoryItem[]>([]);
@@ -276,6 +282,7 @@ export default function App() {
     const enrichedRun: ActiveRunState = {
       ...run,
       countryId: scenario.countryId,
+      runSeed: run.runSeed ?? runSeed,
     };
     setProgressMap((prev) => {
       const existing = prev[scenarioId] ?? {
@@ -347,11 +354,16 @@ export default function App() {
     currentActiveStanceId: string | null,
     currentHistory: DecisionHistoryItem[],
     currentEncountered: string[],
-    currentSnapshots: QuarterMetricSnapshot[]
+    currentSnapshots: QuarterMetricSnapshot[],
+    activeRunSeed: number = runSeed
   ) => {
     const quarter = scenario.quarters[nextQuarterIdx];
     const coreEv = selectCoreEventForQuarter(quarter, currentFlags);
-    const consequences = getTriggeredConsequences(coreEv, currentFlags);
+    const flagConsequences = getTriggeredConsequences(coreEv, currentFlags);
+    const consequences: FlagConsequence[] =
+      nextQuarterIdx > 0
+        ? [computeQuarterlyMacroDrag(scenario, currentFlags), ...flagConsequences]
+        : flagConsequences;
 
     let nextMetrics = { ...baseMetrics };
     let nextMacro = applyMacroDelta(
@@ -416,6 +428,7 @@ export default function App() {
     setSelectedChoice(null);
     setSelectedStance(null);
     setAppliedDelta(null);
+    setDiminishedKeys([]);
     setStanceBonusApplied(null);
     setHistory(nextHistory);
     setMetricSnapshots(nextSnapshots);
@@ -439,6 +452,7 @@ export default function App() {
     }
 
     persistRun(scenario, {
+      runSeed: activeRunSeed,
       quarterIndex: nextQuarterIdx,
       phase: 'core',
       metrics: nextMetrics,
@@ -467,6 +481,9 @@ export default function App() {
     setCustomFailInfo(null);
 
     if (savedRun && savedRun.quarterIndex < scenario.quarters.length) {
+      setRunSeed(
+        savedRun.runSeed ?? Math.floor(Math.random() * 1_000_000_000) + 1
+      );
       setQuarterIndex(savedRun.quarterIndex);
       setPhase(savedRun.phase);
       setMetrics(savedRun.metrics);
@@ -497,12 +514,16 @@ export default function App() {
       setSelectedChoice(null);
       setSelectedStance(null);
       setAppliedDelta(null);
+      setDiminishedKeys([]);
       setStanceBonusApplied(null);
       setLastDelta(null);
       setView('playing');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+
+    const freshSeed = Math.floor(Math.random() * 1_000_000_000) + 1;
+    setRunSeed(freshSeed);
 
     enterQuarterCorePhase(
       scenario,
@@ -520,7 +541,8 @@ export default function App() {
           label: 'Start',
           metrics: { ...scenario.initialMetrics },
         },
-      ]
+      ],
+      freshSeed
     );
   };
 
@@ -592,11 +614,15 @@ export default function App() {
         ? currentActiveStance.modifier.nextQuarterBonus
         : null;
 
-    const effectiveDelta = combineMetricDeltas(
+    const combinedDelta = combineMetricDeltas(
       choice.effects,
       bonus ?? undefined
     );
-    const nextMetrics = applyMetricDelta(metrics, effectiveDelta);
+    const {
+      nextMetrics,
+      realizedDelta: effectiveDelta,
+      diminishedKeys: hitDiminishing,
+    } = applyMetricDeltaWithDiminishing(metrics, combinedDelta);
     const nextMacro = applyMacroDelta(
       macro,
       choice.macroEffects,
@@ -642,6 +668,7 @@ export default function App() {
     setStoryFlags(nextFlags);
     setLastDelta(effectiveDelta);
     setAppliedDelta(effectiveDelta);
+    setDiminishedKeys(hitDiminishing);
     setStanceBonusApplied(bonus);
     setDeltaKey((k) => k + 1);
     setHistory(nextHistory);
@@ -678,7 +705,10 @@ export default function App() {
   const handleSelectStance = (stance: QuarterlyStance) => {
     if (!activeScenario || !currentQuarter || selectedStance) return;
 
-    const nextMetrics = applyMetricDelta(metrics, stance.effects);
+    const { nextMetrics, realizedDelta } = applyMetricDeltaWithDiminishing(
+      metrics,
+      stance.effects
+    );
     const nextMacro = applyMacroDelta(
       macro,
       stance.macroEffects,
@@ -699,7 +729,7 @@ export default function App() {
       },
       choiceLabel: 'STANCE',
       choiceTitle: stance.title,
-      effects: stance.effects,
+      effects: realizedDelta,
       metricsAfter: nextMetrics,
     };
     const nextHistory = [...history, nextHistoryItem];
@@ -707,7 +737,7 @@ export default function App() {
     setMetrics(nextMetrics);
     setMacro(nextMacro);
     setStoryFlags(nextFlags);
-    setLastDelta(stance.effects);
+    setLastDelta(realizedDelta);
     setDeltaKey((k) => k + 1);
     setHistory(nextHistory);
     setMetricSnapshots((prev) =>
@@ -1065,7 +1095,9 @@ export default function App() {
               selectedChoice={selectedChoice}
               selectedStance={selectedStance}
               appliedDelta={appliedDelta}
+              diminishedKeys={diminishedKeys}
               stanceBonusApplied={stanceBonusApplied}
+              runSeed={runSeed}
               language={language}
               dualSecondary={dualSecondary}
               learnedTerms={learnedTermsSet}

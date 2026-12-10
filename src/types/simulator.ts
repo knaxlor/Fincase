@@ -349,6 +349,7 @@ export interface DecisionHistoryItem {
 
 export interface ActiveRunState {
   countryId?: DepressionCountryId;
+  runSeed?: number;
   quarterIndex: number; // index into scenario.quarters
   phase: QuarterPhase;
   metrics: MetricsState;

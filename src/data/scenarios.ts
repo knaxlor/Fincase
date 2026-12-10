@@ -13,6 +13,7 @@ import { applyAzOverlay } from './azOverlay';
 import { AZ_SCENARIO_1 } from './azScenario1';
 import { AZ_SCENARIO_2 } from './azScenario2';
 import { applyNarrativeEnrichment } from './narrativeEnrichment';
+import { applyBalanceAndFourChoices } from './balanceTransform';
 
 // ============================================================================
 // SCENARIO 1: YEAR 1 QUARTERS (Q1 – Q4)
@@ -3505,7 +3506,9 @@ export const SCENARIOS: Scenario[] = [
   SCENARIO_3_MEDIEVAL_DUCHY,
   applyNarrativeEnrichment(applyAzOverlay(RAW_SCENARIOS[1], AZ_SCENARIO_2)),
   SCENARIO_5_GREAT_DEPRESSION,
-].sort((a, b) => a.difficultyLevel - b.difficultyLevel);
+]
+  .map(applyBalanceAndFourChoices)
+  .sort((a, b) => a.difficultyLevel - b.difficultyLevel);
 
 export interface UpcomingScenarioTeaser {
   id: string;

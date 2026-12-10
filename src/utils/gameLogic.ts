@@ -1,6 +1,7 @@
 import type {
   BilingualText,
   CoreEvent,
+  DecisionChoice,
   DynamicPoolEvent,
   ExecutiveArchetype,
   FlagConsequence,
@@ -83,16 +84,166 @@ export function clampMetric(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
+export interface DiminishingDeltaResult {
+  nextMetrics: MetricsState;
+  realizedDelta: MetricDelta;
+  diminishedKeys: MetricKey[];
+}
+
+/**
+ * Applies a metric delta with strict diminishing returns at elite thresholds:
+ * - Positive gauges (liquidity, profitability, marketTrust): gains above 80 are halved (`Math.ceil(delta * 0.5)`).
+ * - Inverted gauge (risk): risk reductions below 20 are halved (`-Math.ceil(Math.abs(delta) * 0.5)`).
+ */
+export function applyMetricDeltaWithDiminishing(
+  current: MetricsState,
+  delta: MetricDelta
+): DiminishingDeltaResult {
+  const diminishedKeys: MetricKey[] = [];
+  const realizedDelta: MetricDelta = { ...delta };
+
+  (['liquidity', 'profitability', 'marketTrust'] as const).forEach((key) => {
+    if (current[key] > 80 && delta[key] > 0) {
+      const reduced = Math.ceil(delta[key] * 0.5);
+      if (reduced < delta[key]) diminishedKeys.push(key);
+      realizedDelta[key] = reduced;
+    }
+  });
+
+  if (current.risk < 20 && delta.risk < 0) {
+    const reduced = -Math.ceil(Math.abs(delta.risk) * 0.5);
+    if (reduced > delta.risk) diminishedKeys.push('risk');
+    realizedDelta.risk = reduced;
+  }
+
+  const nextMetrics: MetricsState = {
+    liquidity: clampMetric(current.liquidity + realizedDelta.liquidity),
+    profitability: clampMetric(current.profitability + realizedDelta.profitability),
+    marketTrust: clampMetric(current.marketTrust + realizedDelta.marketTrust),
+    risk: clampMetric(current.risk + realizedDelta.risk),
+  };
+
+  return { nextMetrics, realizedDelta, diminishedKeys };
+}
+
 export function applyMetricDelta(
   current: MetricsState,
   delta: MetricDelta
 ): MetricsState {
+  return applyMetricDeltaWithDiminishing(current, delta).nextMetrics;
+}
+
+/**
+ * Computes realistic natural quarterly macro friction (overhead, inflation drag, and active warning-flag risk)
+ * applied at every quarter transition (`quarterIndex > 0`) so players cannot coast passively to 100.
+ */
+export function computeQuarterlyMacroDrag(
+  scenario: Scenario,
+  storyFlags: string[]
+): FlagConsequence {
+  const isStarter = scenario.quarters.length <= 4;
+  const warningFlagsCount = storyFlags.filter(
+    (f) => scenario.flagDirectory[f]?.tone === 'warning'
+  ).length;
+  const extraRisk = Math.min(3, warningFlagsCount);
+  const extraCashDrag = warningFlagsCount >= 2 ? -1 : 0;
+
+  const effects: MetricDelta = isStarter
+    ? {
+        liquidity: -2 + extraCashDrag,
+        profitability: -1,
+        marketTrust: 0,
+        risk: 2 + extraRisk,
+      }
+    : {
+        liquidity: -2 + extraCashDrag,
+        profitability: -2,
+        marketTrust: 0,
+        risk: 2 + extraRisk,
+      };
+
+  const flagNoteEn =
+    warningFlagsCount > 0
+      ? ` Active risk flags (${warningFlagsCount}) add +${extraRisk} structural drag.`
+      : '';
+  const flagNoteTr =
+    warningFlagsCount > 0
+      ? ` Aktif risk bayrakları (${warningFlagsCount}) +${extraRisk} ek yapısal baskı oluşturuyor.`
+      : '';
+  const flagNoteAz =
+    warningFlagsCount > 0
+      ? ` Aktiv risk bayraqları (${warningFlagsCount}) +${extraRisk} əlavə təzyiq yaradır.`
+      : '';
+
   return {
-    liquidity: clampMetric(current.liquidity + delta.liquidity),
-    profitability: clampMetric(current.profitability + delta.profitability),
-    marketTrust: clampMetric(current.marketTrust + delta.marketTrust),
-    risk: clampMetric(current.risk + delta.risk),
+    id: 'quarterly-macro-friction',
+    requiredFlag: '__macro_drag__',
+    tone: 'warning',
+    title: {
+      en: 'Quarterly Overhead & Inflation Drag',
+      tr: 'Çeyreklik Sabit Gider ve Enflasyon Baskısı',
+      az: 'Rüblük Sabit Xərc və İnflyasiya Təzyiqi',
+    },
+    description: {
+      en: `Macro friction, recurring overhead, and inflation naturally erode idle margins and raise baseline exposure each quarter.${flagNoteEn}`,
+      tr: `Makro sürtünme, sabit işletme giderleri ve enflasyon her çeyrek atıl marjları aşındırır ve temel riski yukarı iter.${flagNoteTr}`,
+      az: `Makro sürtünmə, daimi xərclər və inflyasiya hər rüb marjaları aşındırır və baza riskini artırır.${flagNoteAz}`,
+    },
+    effects,
   };
+}
+
+/**
+ * Deterministic seeded Fisher-Yates shuffle for event choices (Core & Event Pool).
+ * Never returns the exact hardcoded `[0, 1, 2, ...]` order (anti-spam), and reassigns
+ * visual button letters `A`, `B`, `C`, `D` sequentially after shuffling.
+ */
+export function shuffleChoicesForEvent(
+  choices: DecisionChoice[],
+  eventId: string,
+  runSeed: number
+): DecisionChoice[] {
+  if (choices.length <= 1) return choices;
+
+  // FNV-1a 32-bit hash of eventId + runSeed
+  const key = `${eventId}::${runSeed}`;
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+
+  // Mulberry32 PRNG
+  let state = (h ^ (runSeed >>> 0)) >>> 0;
+  const nextRand = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const shuffled = choices.map((c) => ({ ...c }));
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    const tmp = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = tmp;
+  }
+
+  // Guarantee choices never appear in exact hardcoded [0, 1, 2, ...] array order
+  const isIdentity = shuffled.every((c, idx) => c.id === choices[idx].id);
+  if (isIdentity && shuffled.length >= 2) {
+    const swapIdx = 1 + (h % (shuffled.length - 1));
+    const tmp = shuffled[0];
+    shuffled[0] = shuffled[swapIdx];
+    shuffled[swapIdx] = tmp;
+  }
+
+  const displayLabels = ['A', 'B', 'C', 'D', 'E'];
+  return shuffled.map((choice, idx) => ({
+    ...choice,
+    label: displayLabels[idx] ?? choice.label,
+  }));
 }
 
 export function combineMetricDeltas(
