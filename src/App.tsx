@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import type {
   ActiveRunState,
   AppearanceMode,
@@ -1167,6 +1168,8 @@ export default function App() {
         onCancel={() => setPendingStartScenario(null)}
         onConfirm={handleConfirmRoleName}
       />
+
+      <Analytics />
     </div>
   );
 }
